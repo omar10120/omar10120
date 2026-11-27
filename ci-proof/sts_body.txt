@@ -1,0 +1,8 @@
+<ErrorResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+  <Error>
+    <Type>Sender</Type>
+    <Code>MissingAuthenticationToken</Code>
+    <Message>Request is missing Authentication Token</Message>
+  </Error>
+  <RequestId>6758ef71-dc6b-4e96-b65a-e38b924a3619</RequestId>
+</ErrorResponse>

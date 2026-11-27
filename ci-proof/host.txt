@@ -1,0 +1,12 @@
+ts=2026-11-27T14:51:40Z
+host=runnervm3lb7s
+id=uid=1001(runner) gid=1001(runner) groups=1001(runner),4(adm),100(users),112(docker),999(systemd-journal)
+kernel=7.0.0-1020-azure
+nproc=4
+               total        used        free      shared  buff/cache   available
+Mem:           15983         805       14697          37         799       15177
+nvidia_smi=ABSENT
+ls: cannot access '/dev/nvidia*': No such file or directory
+runner=GitHub Actions 1000000068 os=Linux arch=X64
+github_token=present
+oidc_url=present
